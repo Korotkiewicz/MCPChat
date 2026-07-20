@@ -1,39 +1,21 @@
-import { withMcpClient, getCachedTools } from "@/lib/mcpClient";
-import { chatWithOllama } from "@/lib/ollamaLoop";
+const MCP_SERVER_CHAT_URL = process.env.MCP_SERVER_CHAT_URL || "http://localhost:3939/chat";
 
+// Thin same-origin proxy: the browser only ever talks to this route, and
+// this route only ever talks to the MCP server (never to Ollama directly —
+// the MCP server owns that connection internally, see src/server.js).
 export async function POST(request) {
-  const { message, history = [] } = await request.json();
-
-  if (!message || typeof message !== "string") {
-    return Response.json({ error: "Body must include a string 'message'" }, { status: 400 });
-  }
+  const body = await request.text();
 
   try {
-    const result = await withMcpClient(async (client) => {
-      const mcpTools = await getCachedTools(client);
-      const tools = mcpTools.map((t) => ({
-        name: t.name,
-        description: t.description ?? "",
-        jsonSchema: t.inputSchema,
-      }));
-
-      const executeTool = async (name, args) => {
-        const toolResult = await client.callTool({ name, arguments: args });
-        const textPart = toolResult.content?.find((c) => c.type === "text");
-        return textPart ? JSON.parse(textPart.text) : toolResult.content;
-      };
-
-      const messages = [...history, { role: "user", content: message }];
-      return chatWithOllama({ messages, tools, executeTool });
+    const res = await fetch(MCP_SERVER_CHAT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
     });
-
-    return Response.json({
-      reply: result.reply,
-      toolCalls: result.toolCalls,
-      history: result.messages,
-    });
+    const data = await res.json();
+    return Response.json(data, { status: res.status });
   } catch (err) {
     console.error("[api/chat] error:", err);
-    return Response.json({ error: err.message }, { status: 500 });
+    return Response.json({ error: err.message }, { status: 502 });
   }
 }

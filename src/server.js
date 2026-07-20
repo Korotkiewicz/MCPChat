@@ -1,7 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import express from "express";
-import { tools } from "./tools.js";
+import { tools, getToolByName } from "./tools.js";
+import { chatWithOllama } from "./ollamaLoop.js";
 
 const HTTP_PORT = process.env.PORT || 3939;
 
@@ -40,6 +41,38 @@ app.all("/mcp", async (req, res) => {
 });
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
+
+// Plain HTTP chat endpoint used by the web app. This is where Ollama is
+// actually called — the MCP server owns that connection entirely; nothing
+// outside this process ever talks to Ollama directly. Tool defs/execution
+// come straight from tools.js (in-process), no self-directed MCP round-trip.
+const chatToolDefs = tools.map((t) => ({
+  name: t.name,
+  description: t.description,
+  jsonSchema: t.jsonSchema,
+}));
+
+app.post("/chat", async (req, res) => {
+  try {
+    const { message, history = [] } = req.body ?? {};
+    if (!message || typeof message !== "string") {
+      return res.status(400).json({ error: "Body must include a string 'message'" });
+    }
+
+    const messages = [...history, { role: "user", content: message }];
+    const executeTool = async (name, args) => {
+      const tool = getToolByName(name);
+      if (!tool) throw new Error(`Unknown tool: ${name}`);
+      return tool.handler(args ?? {});
+    };
+
+    const result = await chatWithOllama({ messages, tools: chatToolDefs, executeTool });
+    res.json({ reply: result.reply, toolCalls: result.toolCalls, history: result.messages });
+  } catch (err) {
+    console.error("[mcp-server] /chat error:", err);
+    res.status(500).json({ error: err.message });
+  }
+});
 
 export function startServer(port = HTTP_PORT) {
   return app.listen(port, () => {

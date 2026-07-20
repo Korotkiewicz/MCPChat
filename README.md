@@ -4,42 +4,45 @@ A React/Next.js web app that gives you a browser chat UI for an LLM running
 on the server (via [Ollama](https://ollama.com)), with the model able to call
 tools exposed by a Node MCP server.
 
-Under the hood, the web app:
+Under the hood:
 
-1. Connects to the MCP server ([src/server.js](src/server.js)) over the Streamable HTTP transport.
-2. Reads its available tools.
-3. Sends those tool definitions to a small local model via Ollama.
-4. Executes any tool calls the model requests, via the MCP server.
-5. Feeds the tool results back to the model and returns the final reply.
+1. The MCP server ([src/server.js](src/server.js)) reads its available tools from `tools.js`.
+2. It sends those tool definitions to a small local model via Ollama.
+3. It executes any tool calls the model requests.
+4. It feeds the tool results back to the model and returns the final reply.
+5. The web app never does any of this itself — it just calls the MCP server.
 
 ## Architecture
 
 ```
- browser                Next.js server                    other processes
-┌────────┐  fetch   ┌──────────────────┐   MCP (Streamable HTTP,   ┌─────────────┐
-│  page  │ ───────▶ │  /api/chat route │ ────  POST :3939/mcp  ──▶ │ src/server.js│
-└────────┘  same-   │  (route.js)      │       (list/call tools)   │ (MCP server) │
-            origin   │                  │                          └─────────────┘
-                     │                  │   plain HTTP (not MCP),
-                     │                  │   POST :11434/api/chat
-                     │                  │ ────────────────────────▶ ┌─────────────┐
-                     └──────────────────┘                           │   Ollama    │
-                                                                     │  (the LLM)  │
-                                                                     └─────────────┘
+ browser              Next.js server              MCP server process
+┌────────┐  fetch  ┌──────────────────┐  plain   ┌──────────────────────────┐
+│  page  │ ──────▶ │ /api/chat route  │  HTTP    │ src/server.js            │
+└────────┘  same-  │ (thin proxy)     │ ───────▶ │  POST /chat  ─┐          │
+            origin  └──────────────────┘  POST    │  GET  /health │          │
+                                          :3939/   │  ALL  /mcp    │          │
+                                          chat     │               ▼          │
+                                                    │  tools.js + ollamaLoop.js│
+                                                    │       │                  │
+                                                    │       │ plain HTTP       │
+                                                    │       ▼ (not MCP)        │
+                                                    │  POST :11434/api/chat    │
+                                                    └───────┼──────────────────┘
+                                                            ▼
+                                                        ┌────────┐
+                                                        │ Ollama │
+                                                        │ (LLM)  │
+                                                        └────────┘
 ```
 
-**The MCP server and Ollama never talk to each other directly — neither one even knows the other exists.** They're two independent processes, each with no dependency on the other:
+**The web app never talks to Ollama.** The Next.js `/api/chat` route ([web/src/app/api/chat/route.js](web/src/app/api/chat/route.js)) is a thin same-origin proxy — its only job is forwarding the browser's request to the MCP server's `/chat` endpoint and returning the response. It holds no Ollama client code and no tool-calling logic.
 
-- `src/server.js` is a pure MCP server. It only speaks the MCP protocol and only knows about `tools.js`. It has no Ollama client code, no knowledge of the model, nothing.
-- Ollama is a separate daemon (`ollama serve`, port `11434`) that only knows how to run a model and answer plain HTTP chat-completion requests. It has no idea tools or an MCP server exist.
+All of that lives inside `src/server.js`, the MCP server process, which exposes **two** HTTP endpoints:
 
-The only thing that talks to **both** is the Next.js `/api/chat` route ([web/src/app/api/chat/route.js](web/src/app/api/chat/route.js)), which holds two separate HTTP connections and shuttles data between them:
+- `POST /mcp` — the actual MCP protocol (Streamable HTTP). Any real MCP client (Claude Desktop, another agent, etc.) can connect here to list/call the tools directly, with no Ollama involved at all.
+- `POST /chat` — a plain REST endpoint, used only by our own web app. It reads tool definitions straight from `tools.js` (in-process, no MCP round-trip needed since it's the same process), then runs the Ollama tool-calling loop ([src/ollamaLoop.js](src/ollamaLoop.js)): send messages + tool defs to Ollama's `/api/chat`, execute any requested tool calls locally, feed results back, repeat until Ollama replies with plain text.
 
-1. It connects to `src/server.js` over MCP ([web/src/lib/mcpClient.js](web/src/lib/mcpClient.js)) to `listTools()` and later `callTool()`.
-2. It POSTs to Ollama's `/api/chat` ([web/src/lib/ollamaLoop.js](web/src/lib/ollamaLoop.js)) with the conversation *and* the tool definitions it got from MCP, formatted the way Ollama expects (`{type: "function", function: {...}}`).
-3. When Ollama's response includes `tool_calls`, the route calls the corresponding tool back over MCP (step 1's connection), and sends the result back to Ollama as a `role: "tool"` message — looping until Ollama replies with plain text.
-
-So Ollama only ever sees tool *definitions* and tool *results* as plain JSON in the chat messages — it never calls MCP itself, and the MCP server never calls Ollama itself. The API route is the sole bridge.
+So Ollama is purely an implementation detail of the MCP server — nothing outside `src/server.js` (and certainly not the browser or the Next.js route) ever calls it directly.
 
 ## Available tools
 
@@ -71,7 +74,8 @@ Override with `OLLAMA_MODEL=qwen2.5:3b`.
 npm run server
 ```
 
-Starts the MCP server on `http://localhost:3939/mcp` (Streamable HTTP transport).
+Starts the MCP server on `http://localhost:3939` — `/mcp` (Streamable HTTP MCP
+protocol) and `/chat` (plain REST, runs the Ollama loop) both live here.
 
 ## Run the web chat
 
@@ -80,16 +84,16 @@ cd web && npm run dev
 ```
 
 Open `http://localhost:3000`. The page posts to its own `/api/chat` route,
-which connects to the MCP server, lists tools, and runs the Ollama loop.
+which just proxies to the MCP server's `/chat` endpoint.
 Requires `npm run server` (above) and Ollama to be running.
 
 ## Files
 
 - [src/tools.js](src/tools.js) — tool definitions/handlers, registered on the MCP server.
-- [src/server.js](src/server.js) — the MCP server (Streamable HTTP transport, `/mcp`).
+- [src/server.js](src/server.js) — the MCP server: `/mcp` (Streamable HTTP MCP protocol) and `/chat` (REST, runs the Ollama loop).
+- [src/ollamaLoop.js](src/ollamaLoop.js) — talks to Ollama's `/api/chat`, runs the tool-calling loop. Used only by `src/server.js`.
 - [web/src/app/page.js](web/src/app/page.js) — top-level page, renders `ChatWindow`.
-- [web/src/app/api/chat/route.js](web/src/app/api/chat/route.js) — Next.js API route: MCP client + Ollama loop, server-side.
-- [web/src/lib/mcpClient.js](web/src/lib/mcpClient.js) / [web/src/lib/ollamaLoop.js](web/src/lib/ollamaLoop.js) — the web app's MCP-connect and tool-calling-loop logic.
+- [web/src/app/api/chat/route.js](web/src/app/api/chat/route.js) — thin same-origin proxy to the MCP server's `/chat`.
 - [web/src/hooks/useChat.js](web/src/hooks/useChat.js) — conversation state + `/api/chat` calls, used by `ChatWindow`.
 - [web/src/components/ChatWindow.jsx](web/src/components/ChatWindow.jsx) — assembles the chat UI from `MessageList` + `ChatInput`.
 - [web/src/components/MessageList.jsx](web/src/components/MessageList.jsx) / [ChatMessage.jsx](web/src/components/ChatMessage.jsx) / [WelcomeMessage.jsx](web/src/components/WelcomeMessage.jsx) — message history rendering.
@@ -107,7 +111,7 @@ cd web && npm test     # React components + useChat hook (Vitest + Testing Libra
 
 ## Environment variables
 
-- `OLLAMA_HOST` (default `http://localhost:11434`)
-- `OLLAMA_MODEL` (default `llama3.2:3b`)
+- `OLLAMA_HOST` (default `http://localhost:11434`) — used by `src/server.js`.
+- `OLLAMA_MODEL` (default `llama3.2:3b`) — used by `src/server.js`.
 - `PORT` (default `3939`) — MCP server port.
-- `MCP_SERVER_URL` (default `http://localhost:3939/mcp`) — used by `web/`'s `/api/chat` route.
+- `MCP_SERVER_CHAT_URL` (default `http://localhost:3939/chat`) — used by `web/`'s `/api/chat` proxy route.

@@ -39,3 +39,14 @@ test("MCP server exposes tools and executes calculate over Streamable HTTP", asy
     await client.close();
   });
 });
+
+test("POST /chat requires a string 'message'", async () => {
+  await withServer(async (baseUrl) => {
+    const res = await fetch(`${baseUrl}/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
+    });
+    assert.equal(res.status, 400);
+  });
+});

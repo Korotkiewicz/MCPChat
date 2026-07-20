@@ -2,8 +2,7 @@
 
 import { useRef, useState } from "react";
 
-const CHAT_ENDPOINT =
-  process.env.NEXT_PUBLIC_CHAT_ENDPOINT || "http://localhost:3939/chat";
+const CHAT_ENDPOINT = "/api/chat";
 
 export default function Home() {
   const [displayMessages, setDisplayMessages] = useState([]);

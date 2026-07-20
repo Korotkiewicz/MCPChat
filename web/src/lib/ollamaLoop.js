@@ -17,12 +17,7 @@ async function callOllama(messages, ollamaTools) {
   const res = await fetch(`${OLLAMA_HOST}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: OLLAMA_MODEL,
-      messages,
-      tools: ollamaTools,
-      stream: false,
-    }),
+    body: JSON.stringify({ model: OLLAMA_MODEL, messages, tools: ollamaTools, stream: false }),
   });
   if (!res.ok) {
     throw new Error(`Ollama request failed (${res.status}): ${await res.text()}`);
@@ -33,8 +28,8 @@ async function callOllama(messages, ollamaTools) {
 
 /**
  * Runs a full tool-calling loop against Ollama: send messages + tool defs,
- * execute any requested tool calls, feed results back, repeat until the
- * model replies with plain text (or MAX_TOOL_ROUNDS is hit).
+ * execute any requested tool calls via `executeTool`, feed results back,
+ * repeat until the model replies with plain text (or MAX_TOOL_ROUNDS is hit).
  */
 export async function chatWithOllama({ messages, tools, executeTool }) {
   const ollamaTools = toOllamaTools(tools);
@@ -64,10 +59,7 @@ export async function chatWithOllama({ messages, tools, executeTool }) {
       }
 
       toolCalls.push({ name, args, result: toolResult });
-      conversation.push({
-        role: "tool",
-        content: JSON.stringify(toolResult),
-      });
+      conversation.push({ role: "tool", content: JSON.stringify(toolResult) });
     }
   }
 

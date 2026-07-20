@@ -1,17 +1,35 @@
 # MCP Chat
 
-A small Node.js demo that:
+A Node MCP server plus a Next.js web chat that:
 
-1. Connects to a Node MCP server ([src/server.js](src/server.js)).
+1. Connects to the MCP server ([src/server.js](src/server.js)) over the Streamable HTTP transport.
 2. Reads its available tools.
 3. Sends those tool definitions to a small local model via [Ollama](https://ollama.com).
-4. Executes any tool calls the model requests.
+4. Executes any tool calls the model requests, via the MCP server.
 5. Feeds the tool results back to the model and returns the final reply.
+
+## Architecture
+
+```
+                     MCP protocol (Streamable HTTP, :3939/mcp)
+tools.js ──┐              ↑
+           └── server.js ─┤
+                           │
+                web/ (Next.js) ─ browser fetch ─▶ /api/chat (Next.js API route)
+                                                        │
+                                            web/src/lib/{mcpClient,ollamaLoop}.js
+                                            (MCP client + Ollama tool-calling loop,
+                                             run server-side in the API route)
+```
+
+- `src/server.js` is a pure MCP server — it doesn't know about Ollama at all. It only exposes tools over MCP.
+- `web/` is a Next.js app. The browser only ever talks to its own `/api/chat` route (same-origin, no CORS). That route is the MCP client for the web app: it connects to `src/server.js` over MCP, and runs the Ollama tool-calling loop server-side.
 
 ## Setup
 
 ```bash
 npm install
+cd web && npm install && cd ..
 
 # install Ollama (macOS): https://ollama.com/download
 brew install ollama
@@ -22,49 +40,35 @@ ollama pull llama3.2:3b       # small model with tool-calling support
 Other small tool-capable models that work too: `qwen2.5:3b`, `mistral-nemo`.
 Override with `OLLAMA_MODEL=qwen2.5:3b`.
 
-## Run the interactive chat client
-
-```bash
-npm run client
-```
-
-This spawns `src/server.js` as an MCP server over stdio, lists its tools
-(`get_current_time`, `calculate`, `list_directory`), and starts a REPL. Every
-message is sent to Ollama along with the tool definitions; any tool calls the
-model makes are executed against the MCP server and the results are sent
-back to the model automatically.
-
-## Chat over plain HTTP
-
-`src/server.js` also starts a small Express server (default port `3939`)
-with a `/chat` endpoint that does the same tool-calling loop directly,
-without going through the MCP client:
+## Run the MCP server
 
 ```bash
 npm run server
-
-curl -X POST http://localhost:3939/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message": "What time is it, and what is 12 * 7?"}'
 ```
 
-Pass back `history` from a previous response to continue the conversation:
+Starts the MCP server on `http://localhost:3939/mcp` (Streamable HTTP transport).
+
+## Run the web chat
 
 ```bash
-curl -X POST http://localhost:3939/chat \
-  -H 'Content-Type: application/json' \
-  -d '{"message": "and divide that by 4", "history": [...]}'
+cd web && npm run dev
 ```
+
+Open `http://localhost:3000`. The page posts to its own `/api/chat` route,
+which connects to the MCP server, lists tools, and runs the Ollama loop.
+Requires `npm run server` (above) and Ollama to be running.
 
 ## Files
 
-- [src/tools.js](src/tools.js) — tool definitions/handlers shared by both the MCP server and the HTTP endpoint.
-- [src/server.js](src/server.js) — MCP server (stdio transport) + HTTP `/chat` endpoint.
-- [src/ollama.js](src/ollama.js) — talks to Ollama's `/api/chat`, runs the tool-call loop.
-- [src/client.js](src/client.js) — CLI chat client that connects to the MCP server.
+- [src/tools.js](src/tools.js) — tool definitions/handlers, registered on the MCP server.
+- [src/server.js](src/server.js) — the MCP server (Streamable HTTP transport, `/mcp`).
+- [web/src/app/page.js](web/src/app/page.js) — chat UI (Tailwind), posts to `/api/chat`.
+- [web/src/app/api/chat/route.js](web/src/app/api/chat/route.js) — Next.js API route: MCP client + Ollama loop, server-side.
+- [web/src/lib/mcpClient.js](web/src/lib/mcpClient.js) / [web/src/lib/ollamaLoop.js](web/src/lib/ollamaLoop.js) — the web app's MCP-connect and tool-calling-loop logic.
 
 ## Environment variables
 
 - `OLLAMA_HOST` (default `http://localhost:11434`)
 - `OLLAMA_MODEL` (default `llama3.2:3b`)
-- `PORT` (default `3939`) — HTTP server port.
+- `PORT` (default `3939`) — MCP server port.
+- `MCP_SERVER_URL` (default `http://localhost:3939/mcp`) — used by `web/`'s `/api/chat` route.

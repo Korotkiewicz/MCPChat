@@ -29,6 +29,15 @@ tools.js ──┐              ↑
 - `src/server.js` is a pure MCP server — it doesn't know about Ollama at all. It only exposes tools over MCP.
 - `web/` is a Next.js app. The browser only ever talks to its own `/api/chat` route (same-origin, no CORS). That route is the MCP client for the web app: it connects to `src/server.js` over MCP, and runs the Ollama tool-calling loop server-side.
 
+## Available tools
+
+Defined in [src/tools.js](src/tools.js), exposed to the model via the MCP server:
+
+- `get_current_time` — current server date/time.
+- `calculate` — evaluates a basic arithmetic expression.
+- `list_directory` — lists files/folders relative to the server's working directory.
+- `read_readme` — reads this README (or `web/README.md`), so the model can explain how the app works, its architecture, or how to run it.
+
 ## Setup
 
 ```bash

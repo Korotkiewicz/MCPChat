@@ -1,0 +1,15 @@
+{
+  "name": "mcp-chat",
+  "version": "1.0.0",
+  "description": "Chat client that connects to an MCP server, uses its tools via a local Ollama model",
+  "type": "module",
+  "scripts": {
+    "server": "node src/server.js",
+    "client": "node src/client.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "express": "^4.21.2",
+    "zod": "^3.24.1"
+  }
+}

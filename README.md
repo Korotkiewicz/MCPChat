@@ -75,9 +75,23 @@ Requires `npm run server` (above) and Ollama to be running.
 
 - [src/tools.js](src/tools.js) — tool definitions/handlers, registered on the MCP server.
 - [src/server.js](src/server.js) — the MCP server (Streamable HTTP transport, `/mcp`).
-- [web/src/app/page.js](web/src/app/page.js) — chat UI (Tailwind), posts to `/api/chat`.
+- [web/src/app/page.js](web/src/app/page.js) — top-level page, renders `ChatWindow`.
 - [web/src/app/api/chat/route.js](web/src/app/api/chat/route.js) — Next.js API route: MCP client + Ollama loop, server-side.
 - [web/src/lib/mcpClient.js](web/src/lib/mcpClient.js) / [web/src/lib/ollamaLoop.js](web/src/lib/ollamaLoop.js) — the web app's MCP-connect and tool-calling-loop logic.
+- [web/src/hooks/useChat.js](web/src/hooks/useChat.js) — conversation state + `/api/chat` calls, used by `ChatWindow`.
+- [web/src/components/ChatWindow.jsx](web/src/components/ChatWindow.jsx) — assembles the chat UI from `MessageList` + `ChatInput`.
+- [web/src/components/MessageList.jsx](web/src/components/MessageList.jsx) / [ChatMessage.jsx](web/src/components/ChatMessage.jsx) / [WelcomeMessage.jsx](web/src/components/WelcomeMessage.jsx) — message history rendering.
+- [web/src/components/ChatInput.jsx](web/src/components/ChatInput.jsx) — the textarea + Send/Cancel form.
+
+## Testing
+
+```bash
+npm test              # MCP server + tools (Node's built-in test runner)
+cd web && npm test     # React components + useChat hook (Vitest + Testing Library)
+```
+
+- [src/tools.test.js](src/tools.test.js) / [src/server.test.js](src/server.test.js) — tool handlers, and an integration test that spins up the MCP server on an ephemeral port and talks to it over real Streamable HTTP.
+- `web/src/**/*.test.jsx` / `*.test.js` — component and hook tests, colocated with the code they test.
 
 ## Environment variables
 

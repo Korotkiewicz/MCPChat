@@ -41,6 +41,13 @@ app.all("/mcp", async (req, res) => {
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
 
-app.listen(HTTP_PORT, () => {
-  console.error(`[mcp-server] Streamable HTTP endpoint on http://localhost:${HTTP_PORT}/mcp`);
-});
+export function startServer(port = HTTP_PORT) {
+  return app.listen(port, () => {
+    console.error(`[mcp-server] Streamable HTTP endpoint on http://localhost:${port}/mcp`);
+  });
+}
+
+const isMain = import.meta.url === `file://${process.argv[1]}`;
+if (isMain) {
+  startServer();
+}

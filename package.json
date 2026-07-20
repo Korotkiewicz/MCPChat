@@ -4,7 +4,8 @@
   "description": "MCP server exposing tools used by the web chat via a local Ollama model",
   "type": "module",
   "scripts": {
-    "server": "node src/server.js"
+    "server": "node src/server.js",
+    "test": "node --test src/*.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

@@ -1,4 +1,4 @@
-import { withMcpClient } from "@/lib/mcpClient";
+import { withMcpClient, getCachedTools } from "@/lib/mcpClient";
 import { chatWithOllama } from "@/lib/ollamaLoop";
 
 export async function POST(request) {
@@ -10,7 +10,7 @@ export async function POST(request) {
 
   try {
     const result = await withMcpClient(async (client) => {
-      const { tools: mcpTools } = await client.listTools();
+      const mcpTools = await getCachedTools(client);
       const tools = mcpTools.map((t) => ({
         name: t.name,
         description: t.description ?? "",

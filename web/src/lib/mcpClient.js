@@ -2,6 +2,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const MCP_SERVER_URL = process.env.MCP_SERVER_URL || "http://localhost:3939/mcp";
+const TOOLS_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+let cachedTools = null;
+let cachedAt = 0;
 
 /**
  * Opens a short-lived MCP connection (stateless server, so one per request
@@ -16,4 +20,19 @@ export async function withMcpClient(fn) {
   } finally {
     await client.close();
   }
+}
+
+/**
+ * Returns the MCP server's tool list, cached in memory for TOOLS_CACHE_TTL_MS
+ * so we don't re-fetch it on every chat request. Cache lives for the life of
+ * the Node process and is shared across requests.
+ */
+export async function getCachedTools(client) {
+  const isStale = Date.now() - cachedAt > TOOLS_CACHE_TTL_MS;
+  if (!cachedTools || isStale) {
+    const { tools } = await client.listTools();
+    cachedTools = tools;
+    cachedAt = Date.now();
+  }
+  return cachedTools;
 }

@@ -16,8 +16,14 @@ Under the hood:
 
 ```mermaid
 flowchart LR
-    OtherClient["Other MCP clients<br/>(Claude Desktop, etc.)"] -- "MCP protocol" --> MCP
-    Browser["Browser<br/>(page.js)"] -- "fetch, same-origin" --> Route["Next.js<br/>/api/chat route<br/>(thin proxy)"]
+    subgraph Clients[" "]
+        direction TB
+        Browser["Browser<br/>(page.js)"]
+        OtherClient["Other MCP clients<br/>(Claude Desktop, etc.)"]
+    end
+
+    Browser -- "fetch, same-origin" --> Route["Next.js<br/>/api/chat route<br/>(thin proxy)"]
+    OtherClient -- "MCP protocol" --> Server
     Route -- "POST :3939/chat" --> Server
 
     subgraph Server["MCP server process (src/server.js)"]

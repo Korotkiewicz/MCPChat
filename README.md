@@ -15,19 +15,31 @@ Under the hood, the web app:
 ## Architecture
 
 ```
-                     MCP protocol (Streamable HTTP, :3939/mcp)
-tools.js ──┐              ↑
-           └── server.js ─┤
-                           │
-                web/ (Next.js) ─ browser fetch ─▶ /api/chat (Next.js API route)
-                                                        │
-                                            web/src/lib/{mcpClient,ollamaLoop}.js
-                                            (MCP client + Ollama tool-calling loop,
-                                             run server-side in the API route)
+ browser                Next.js server                    other processes
+┌────────┐  fetch   ┌──────────────────┐   MCP (Streamable HTTP,   ┌─────────────┐
+│  page  │ ───────▶ │  /api/chat route │ ────  POST :3939/mcp  ──▶ │ src/server.js│
+└────────┘  same-   │  (route.js)      │       (list/call tools)   │ (MCP server) │
+            origin   │                  │                          └─────────────┘
+                     │                  │   plain HTTP (not MCP),
+                     │                  │   POST :11434/api/chat
+                     │                  │ ────────────────────────▶ ┌─────────────┐
+                     └──────────────────┘                           │   Ollama    │
+                                                                     │  (the LLM)  │
+                                                                     └─────────────┘
 ```
 
-- `src/server.js` is a pure MCP server — it doesn't know about Ollama at all. It only exposes tools over MCP.
-- `web/` is a Next.js app. The browser only ever talks to its own `/api/chat` route (same-origin, no CORS). That route is the MCP client for the web app: it connects to `src/server.js` over MCP, and runs the Ollama tool-calling loop server-side.
+**The MCP server and Ollama never talk to each other directly — neither one even knows the other exists.** They're two independent processes, each with no dependency on the other:
+
+- `src/server.js` is a pure MCP server. It only speaks the MCP protocol and only knows about `tools.js`. It has no Ollama client code, no knowledge of the model, nothing.
+- Ollama is a separate daemon (`ollama serve`, port `11434`) that only knows how to run a model and answer plain HTTP chat-completion requests. It has no idea tools or an MCP server exist.
+
+The only thing that talks to **both** is the Next.js `/api/chat` route ([web/src/app/api/chat/route.js](web/src/app/api/chat/route.js)), which holds two separate HTTP connections and shuttles data between them:
+
+1. It connects to `src/server.js` over MCP ([web/src/lib/mcpClient.js](web/src/lib/mcpClient.js)) to `listTools()` and later `callTool()`.
+2. It POSTs to Ollama's `/api/chat` ([web/src/lib/ollamaLoop.js](web/src/lib/ollamaLoop.js)) with the conversation *and* the tool definitions it got from MCP, formatted the way Ollama expects (`{type: "function", function: {...}}`).
+3. When Ollama's response includes `tool_calls`, the route calls the corresponding tool back over MCP (step 1's connection), and sends the result back to Ollama as a `role: "tool"` message — looping until Ollama replies with plain text.
+
+So Ollama only ever sees tool *definitions* and tool *results* as plain JSON in the chat messages — it never calls MCP itself, and the MCP server never calls Ollama itself. The API route is the sole bridge.
 
 ## Available tools
 

@@ -16,6 +16,7 @@ Under the hood:
 
 ```mermaid
 flowchart LR
+    OtherClient["Other MCP clients<br/>(Claude Desktop, etc.)"] -- "MCP protocol" --> MCP
     Browser["Browser<br/>(page.js)"] -- "fetch, same-origin" --> Route["Next.js<br/>/api/chat route<br/>(thin proxy)"]
     Route -- "POST :3939/chat" --> Server
 
@@ -28,7 +29,6 @@ flowchart LR
     end
 
     Tools -- "plain HTTP, not MCP<br/>POST :11434/api/chat" --> Ollama["Ollama (LLM)"]
-    OtherClient["Other MCP clients<br/>(Claude Desktop, etc.)"] -- "MCP protocol" --> MCP
 ```
 
 **The web app never talks to Ollama.** The Next.js `/api/chat` route ([web/src/app/api/chat/route.js](web/src/app/api/chat/route.js)) is a thin same-origin proxy — its only job is forwarding the browser's request to the MCP server's `/chat` endpoint and returning the response. It holds no Ollama client code and no tool-calling logic.

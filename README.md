@@ -1,10 +1,14 @@
 # MCP Chat
 
-A Node MCP server plus a Next.js web chat that:
+A React/Next.js web app that gives you a browser chat UI for an LLM running
+on the server (via [Ollama](https://ollama.com)), with the model able to call
+tools exposed by a Node MCP server.
+
+Under the hood, the web app:
 
 1. Connects to the MCP server ([src/server.js](src/server.js)) over the Streamable HTTP transport.
 2. Reads its available tools.
-3. Sends those tool definitions to a small local model via [Ollama](https://ollama.com).
+3. Sends those tool definitions to a small local model via Ollama.
 4. Executes any tool calls the model requests, via the MCP server.
 5. Feeds the tool results back to the model and returns the final reply.
 

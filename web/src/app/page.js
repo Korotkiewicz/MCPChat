@@ -4,6 +4,13 @@ import { useRef, useState } from "react";
 
 const CHAT_ENDPOINT = "/api/chat";
 
+const WELCOME_MESSAGE = `Hi! I'm a small local model connected to a few tools. You can ask me to:
+• tell you the current time
+• do arithmetic ("what is 12 * 7?")
+• list files in a directory on the server
+• explain how this app works ("how does this app work?")
+...or just chat normally.`;
+
 export default function Home() {
   const [displayMessages, setDisplayMessages] = useState([]);
   const [history, setHistory] = useState([]);
@@ -68,7 +75,11 @@ export default function Home() {
 
         <div className="flex-1 space-y-3 overflow-y-auto p-4">
           {displayMessages.length === 0 && (
-            <p className="text-sm text-zinc-400">Send a message to get started.</p>
+            <div className="flex justify-start">
+              <div className="max-w-[80%] whitespace-pre-wrap rounded-2xl bg-zinc-100 px-4 py-2 text-sm text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100">
+                {WELCOME_MESSAGE}
+              </div>
+            </div>
           )}
           {displayMessages.map((m, i) => (
             <div

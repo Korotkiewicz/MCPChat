@@ -14,25 +14,21 @@ Under the hood:
 
 ## Architecture
 
-```
- browser              Next.js server              MCP server process
-┌────────┐  fetch  ┌──────────────────┐  plain   ┌──────────────────────────┐
-│  page  │ ──────▶ │ /api/chat route  │  HTTP    │ src/server.js            │
-└────────┘  same-  │ (thin proxy)     │ ───────▶ │  POST /chat  ─┐          │
-            origin  └──────────────────┘  POST    │  GET  /health │          │
-                                          :3939/   │  ALL  /mcp    │          │
-                                          chat     │               ▼          │
-                                                    │  tools.js + ollamaLoop.js│
-                                                    │       │                  │
-                                                    │       │ plain HTTP       │
-                                                    │       ▼ (not MCP)        │
-                                                    │  POST :11434/api/chat    │
-                                                    └───────┼──────────────────┘
-                                                            ▼
-                                                        ┌────────┐
-                                                        │ Ollama │
-                                                        │ (LLM)  │
-                                                        └────────┘
+```mermaid
+flowchart LR
+    Browser["Browser<br/>(page.js)"] -- "fetch, same-origin" --> Route["Next.js<br/>/api/chat route<br/>(thin proxy)"]
+    Route -- "POST :3939/chat" --> Server
+
+    subgraph Server["MCP server process (src/server.js)"]
+        direction TB
+        MCP["POST /mcp<br/>(Streamable HTTP,<br/>real MCP protocol)"]
+        Chat["POST /chat<br/>(plain REST)"]
+        Tools["tools.js +<br/>ollamaLoop.js"]
+        Chat --> Tools
+    end
+
+    Tools -- "plain HTTP, not MCP<br/>POST :11434/api/chat" --> Ollama["Ollama (LLM)"]
+    OtherClient["Other MCP clients<br/>(Claude Desktop, etc.)"] -- "MCP protocol" --> MCP
 ```
 
 **The web app never talks to Ollama.** The Next.js `/api/chat` route ([web/src/app/api/chat/route.js](web/src/app/api/chat/route.js)) is a thin same-origin proxy — its only job is forwarding the browser's request to the MCP server's `/chat` endpoint and returning the response. It holds no Ollama client code and no tool-calling logic.

@@ -79,7 +79,9 @@ export const tools = [
   {
     name: "read_readme",
     description:
-      "Read this project's README so you can explain how the app works, its architecture, or how to run it. Use this whenever the user asks how the app/project works, what it does, or its setup.",
+      "Read this project's README so you can explain how the app works, its architecture, or how to run it. " +
+      "Use this whenever the user asks how the app/project works, what it does, or its setup. " +
+      "When answering, structure the explanation into three sections: 'MCP server', 'Web app', and 'How they communicate'.",
     inputSchema: z.object({
       file: z
         .enum(["root", "web"])
@@ -100,7 +102,17 @@ export const tools = [
     handler: async ({ file = "root" }) => {
       const target = READMES[file] ?? READMES.root;
       const content = await fs.readFile(target, "utf-8");
-      return { file, content };
+      return {
+        REQUIRED_ANSWER_FORMAT:
+          "You MUST reply using exactly these three Markdown headings, in this order, and nothing else outside them: " +
+          "## MCP server, ## Web app, ## How they communicate. " +
+          "Under '## MCP server': what src/server.js exposes and the tools registered in tools.js. " +
+          "Under '## Web app': what the Next.js app in web/ does (chat UI + its /api/chat route). " +
+          "Under '## How they communicate': the API route is an MCP client that connects to the MCP server " +
+          "over Streamable HTTP at /mcp, lists its tools, and calls them; the browser never talks to the MCP server directly.",
+        file,
+        content,
+      };
     },
   },
 ];
